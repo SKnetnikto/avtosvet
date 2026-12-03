@@ -1,23 +1,14 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import ProductCard from "@/components/ProductCard";
-import { CATEGORIES } from "@/lib/catalog";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { CATEGORIES, categoryById, formatPrice } from "@/lib/catalog";
+import Reveal from "@/components/Reveal";
 
-const SORTS = {
-  popular: { label: "По популярности", fn: (a, b) => (b.badge ? 1 : 0) - (a.badge ? 1 : 0) || a.id - b.id },
-  cheap: { label: "Сначала дешёвые", fn: (a, b) => a.price - b.price },
-  expensive: { label: "Сначала дорогие", fn: (a, b) => b.price - a.price },
-  name: { label: "По названию", fn: (a, b) => a.name.localeCompare(b.name, "ru") }
-};
-
-function Catalog({ products }) {
-  const params = useSearchParams();
-  const [category, setCategory] = useState(params.get("category") || "all");
+export default function CatalogClient({ products }) {
+  const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("popular");
-  const [inStockOnly, setInStockOnly] = useState(false);
+  const [onlyStock, setOnlyStock] = useState(false);
 
   const counts = useMemo(() => {
     const map = { all: products.length };
@@ -27,37 +18,56 @@ function Catalog({ products }) {
     return map;
   }, [products]);
 
-  const visible = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return products
-      .filter((p) => category === "all" || p.category === category)
-      .filter((p) => !inStockOnly || p.inStock)
-      .filter(
-        (p) =>
-          !q ||
-          p.name.toLowerCase().includes(q) ||
-          p.brand.toLowerCase().includes(q) ||
-          p.article.toLowerCase().includes(q) ||
-          p.cars.some((c) => c.toLowerCase().includes(q))
-      )
-      .sort(SORTS[sort].fn);
-  }, [products, category, query, sort, inStockOnly]);
+    return products.filter((p) => {
+      if (category !== "all" && p.category !== category) return false;
+      if (onlyStock && !p.inStock) return false;
+      if (!q) return true;
+      const haystack = [p.name, p.description, categoryById(p.category)?.name || "", Object.values(p.specs || {}).join(" ")]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [products, category, query, onlyStock]);
 
   return (
-    <div className="container">
-      <nav className="breadcrumbs">
-        <a href="/">Главная</a> / <span>Каталог</span>
-      </nav>
+    <div className="container section">
+      <div className="catalog-top">
+        <div>
+          <h1 className="text-glow">Каталог товаров</h1>
+          <p>
+            Товары со стеллажа мастерской — продажа при визите. Онлайн-заказа нет: позвоните или приезжайте,
+            мастер подберёт и установит на месте.
+          </p>
+        </div>
+        <Link href="/lamp-picker" className="btn btn--outline">
+          🤖 Не знаете, что нужно? Подбор ламп
+        </Link>
+      </div>
+
+      <div className="catalog-toolbar">
+        <input
+          className="search"
+          type="search"
+          placeholder="Поиск: H4, реле, провод…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <label className="stock-toggle">
+          <input type="checkbox" checked={onlyStock} onChange={(e) => setOnlyStock(e.target.checked)} />
+          Только в наличии
+        </label>
+      </div>
 
       <div className="catalog-layout">
         <aside className="filters">
-          <h3>Категории</h3>
           <div className="filter-group">
             <button
               className={`filter-btn ${category === "all" ? "is-active" : ""}`}
               onClick={() => setCategory("all")}
             >
-              🗂️ Все товары <span className="count">{counts.all || 0}</span>
+              Все товары <span className="chip">{counts.all || 0}</span>
             </button>
             {CATEGORIES.map((c) => (
               <button
@@ -65,58 +75,50 @@ function Catalog({ products }) {
                 className={`filter-btn ${category === c.id ? "is-active" : ""}`}
                 onClick={() => setCategory(c.id)}
               >
-                {c.icon} {c.name} <span className="count">{counts[c.id] || 0}</span>
+                {c.icon} {c.name} <span className="chip">{counts[c.id] || 0}</span>
               </button>
             ))}
           </div>
-          <h3>Наличие</h3>
-          <label className="stock-toggle">
-            <input
-              type="checkbox"
-              checked={inStockOnly}
-              onChange={(e) => setInStockOnly(e.target.checked)}
-            />
-            Только в наличии
-          </label>
         </aside>
 
         <div>
-          <div className="catalog-toolbar">
-            <div className="search">
-              <input
-                type="text"
-                placeholder="Поиск: название, бренд, артикул, авто…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+          {filtered.length === 0 ? (
+            <div className="catalog-empty">
+              <p>Ничего не найдено. Попробуйте изменить фильтры или поиск.</p>
+              <p>Нет нужной детали? Мы её закажем — звоните: <a href="tel:+79000000000">+7 (900) 000-00-00</a></p>
             </div>
-            <select className="sort" value={sort} onChange={(e) => setSort(e.target.value)}>
-              {Object.entries(SORTS).map(([key, s]) => (
-                <option key={key} value={key}>{s.label}</option>
+          ) : (
+            <div className="catalog-grid">
+              {filtered.map((p, i) => (
+                <Reveal key={p.id} delay={Math.min(i, 6) * 60}>
+                  <article className="product-card glow-hover">
+                    <Link href={`/product/${p.id}`} className="product-card__img" aria-label={p.name}>
+                      {p.photos && p.photos[0] ? (
+                        <img src={p.photos[0]} alt={p.name} loading="lazy" />
+                      ) : (
+                        <span>{p.icon || "📦"}</span>
+                      )}
+                    </Link>
+                    <span className="product-card__category">{categoryById(p.category)?.name || "Товар"}</span>
+                    <Link href={`/product/${p.id}`} className="product-card__name">
+                      {p.name}
+                    </Link>
+                    <p className={`product-card__stock ${p.inStock ? "" : "product-card__stock--no"}`}>
+                      {p.inStock ? "● Есть в наличии" : "● Под заказ"}
+                    </p>
+                    <div className="product-card__bottom">
+                      <span className="product-card__price">{formatPrice(p.price)}</span>
+                      <Link href={`/product/${p.id}`} className="btn btn--ghost btn--small">
+                        Подробнее
+                      </Link>
+                    </div>
+                  </article>
+                </Reveal>
               ))}
-            </select>
-          </div>
-
-          <div className="catalog-grid">
-            {visible.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-            {!visible.length && (
-              <p className="catalog-empty">
-                {query ? `По запросу «${query}» ничего не найдено` : "Товары не найдены"}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
-  );
-}
-
-export default function CatalogClient({ products }) {
-  return (
-    <Suspense fallback={<div className="container" style={{ padding: 60 }}>Загрузка…</div>}>
-      <Catalog products={products} />
-    </Suspense>
   );
 }

@@ -1,23 +1,20 @@
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { CartProvider } from "@/components/CartContext";
 
 export const metadata = {
-  title: "АвтоСвет Про — фары, фонари, LED-оптика для вашего авто",
+  title: "СТО Автосвет — ремонт автоэлектрики и автосвета, г. Тара",
   description:
-    "Интернет-магазин автосвета: передние и задние фары, противотуманная оптика, LED- и ксеноновые лампы. Доставка по России, гарантия 12 месяцев."
+    "СТО «Автосвет» в г. Тара Омской области: ремонт автоэлектрики, генераторов, стартеров, проводки, света и оптики. Подбор автоламп с помощью ИИ, каталог товаров со стеллажа мастерской."
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="ru">
       <body>
-        <CartProvider>
-          <Header />
-          <main>{children}</main>
-          <Footer />
-        </CartProvider>
+        <Header />
+        <main>{children}</main>
+        <Footer />
       </body>
     </html>
   );

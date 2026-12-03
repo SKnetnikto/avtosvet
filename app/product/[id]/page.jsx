@@ -1,12 +1,16 @@
 import { notFound } from "next/navigation";
+import { getProduct, getProducts } from "@/lib/store";
 import ProductClient from "./ProductClient";
-import { getProduct } from "@/lib/store";
+
+export function generateStaticParams() {
+  return getProducts().map((p) => ({ id: String(p.id) }));
+}
 
 export function generateMetadata({ params }) {
   const product = getProduct(params.id);
-  if (!product) return { title: "Товар не найден — АвтоСвет Про" };
+  if (!product) return { title: "Товар не найден — СТО Автосвет" };
   return {
-    title: `${product.name} — АвтоСвет Про`,
+    title: `${product.name} — СТО Автосвет, г. Тара`,
     description: product.description
   };
 }

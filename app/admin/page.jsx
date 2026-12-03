@@ -1,14 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { CATEGORIES, categoryById } from "@/lib/catalog";
 
-const STATUS_LABELS = {
-  new: "Новый",
-  confirmed: "Подтверждён",
-  shipped: "Отправлен",
-  done: "Выполнен",
-  cancelled: "Отменён"
-};
+let nextLocalId = -1;
 
 export default function AdminPage() {
   const [token, setToken] = useState(null);
@@ -16,8 +11,14 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState("");
   const [tab, setTab] = useState("products");
   const [products, setProducts] = useState([]);
-  const [orders, setOrders] = useState([]);
+  const [expanded, setExpanded] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [aiSettings, setAiSettings] = useState({ baseUrl: "", model: "", systemPrompt: "", apiKey: "", apiKeySet: false, apiKeyPreview: "" });
+  const [aiSaved, setAiSaved] = useState(false);
+  const [aiSaving, setAiSaving] = useState(false);
+  const [aiError, setAiError] = useState("");
 
   useEffect(() => {
     const stored = sessionStorage.getItem("admin_token");
@@ -27,11 +28,11 @@ export default function AdminPage() {
   useEffect(() => {
     if (!token) return;
     fetch("/api/admin/products", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : []))
       .then((data) => Array.isArray(data) && setProducts(data));
-    fetch("/api/admin/orders", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
-      .then((data) => Array.isArray(data) && setOrders(data));
+    fetch("/api/admin/settings", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data?.ai && setAiSettings((s) => ({ ...s, ...data.ai })));
   }, [token]);
 
   const login = async (e) => {
@@ -56,91 +57,175 @@ export default function AdminPage() {
     setToken(null);
   };
 
-  const updateProduct = (id, field, value) => {
-    setProducts(products.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
-  };
-
-  const saveProducts = async () => {
+  const saveProducts = async (list) => {
+    setSaving(true);
+    setSaved(false);
     const res = await fetch("/api/admin/products", {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify(products.map((p) => ({ ...p, price: Number(p.price) || 0 })))
+      body: JSON.stringify(list)
     });
+    setSaving(false);
     if (res.ok) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     }
   };
 
-  const addProduct = () => {
-    const nextId = Math.max(0, ...products.map((p) => p.id)) + 1;
-    setProducts([
-      ...products,
-      {
-        id: nextId,
-        name: "Новый товар",
-        category: "headlights",
-        brand: "",
-        article: "",
-        price: 0,
-        icon: "💡",
-        inStock: true,
-        cars: [],
-        description: "",
-        specs: {}
-      }
-    ]);
+  const updateProduct = (id, field, value) => {
+    setProducts(products.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
   };
 
-  const changeStatus = async (id, status) => {
-    setOrders(orders.map((o) => (o.id === id ? { ...o, status } : o)));
-    await fetch("/api/admin/orders", {
-      method: "PATCH",
+  const updateSpec = (id, key, value) => {
+    setProducts(
+      products.map((p) =>
+        p.id === id ? { ...p, specs: { ...(p.specs || {}), [key]: value } } : p
+      )
+    );
+  };
+
+  const removeSpec = (id, key) => {
+    setProducts(
+      products.map((p) => {
+        if (p.id !== id) return p;
+        const specs = { ...(p.specs || {}) };
+        delete specs[key];
+        return { ...p, specs };
+      })
+    );
+  };
+
+  const addSpec = (id) => {
+    setProducts(
+      products.map((p) =>
+        p.id === id ? { ...p, specs: { ...(p.specs || {}), "Новая характеристика": "" } } : p
+      )
+    );
+  };
+
+  const changeCategory = (id, categoryId) => {
+    const cat = categoryById(categoryId);
+    setProducts(
+      products.map((p) => {
+        if (p.id !== id) return p;
+        const specs = {};
+        (cat?.specFields || []).forEach((f) => {
+          specs[f.key] = p.specs?.[f.key] || "";
+        });
+        return { ...p, category: categoryId, icon: cat?.icon || p.icon, specs };
+      })
+    );
+  };
+
+  const addProduct = () => {
+    const id = nextLocalId--;
+    const item = {
+      id,
+      name: "",
+      category: "lamps",
+      icon: "💡",
+      price: null,
+      inStock: true,
+      photos: [],
+      description: "",
+      specs: {}
+    };
+    setProducts([item, ...products]);
+    setExpanded(id);
+  };
+
+  const deleteProduct = (id) => {
+    if (!confirm("Удалить товар?")) return;
+    setProducts(products.filter((p) => p.id !== id));
+  };
+
+  const uploadPhoto = async (id, file) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Файл больше 5 МБ");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ data: reader.result })
+      });
+      if (res.ok) {
+        const { url } = await res.json();
+        updateProduct(id, "photos", [...(products.find((p) => p.id === id)?.photos || []), url]);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Ошибка загрузки");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const addPhotoUrl = (id) => {
+    const url = prompt("Ссылка на фото (https://…)");
+    if (url && url.trim()) {
+      updateProduct(id, "photos", [...(products.find((p) => p.id === id)?.photos || []), url.trim()]);
+    }
+  };
+
+  const removePhoto = (id, index) => {
+    const p = products.find((x) => x.id === id);
+    const photos = (p?.photos || []).filter((_, i) => i !== index);
+    updateProduct(id, "photos", photos);
+  };
+
+  const saveAi = async () => {
+    setAiSaving(true);
+    setAiSaved(false);
+    setAiError("");
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id, status })
+      body: JSON.stringify({ ai: aiSettings })
     });
+    setAiSaving(false);
+    if (res.ok) {
+      setAiSaved(true);
+      setAiSettings((s) => ({ ...s, apiKey: "" }));
+      const fresh = await fetch("/api/admin/settings", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+      if (fresh?.ai) setAiSettings((s) => ({ ...s, ...fresh.ai }));
+      setTimeout(() => setAiSaved(false), 2500);
+    } else {
+      setAiError("Не удалось сохранить настройки");
+    }
   };
 
   if (!token) {
     return (
-      <div className="container admin">
-        <form className="filters admin-login" onSubmit={login}>
-          <h1 style={{ marginBottom: 18, fontSize: 24 }}>Панель управления</h1>
-          {loginError && <p className="form-error">{loginError}</p>}
+      <div className="container section">
+        <form className="admin-login glass" onSubmit={login}>
+          <h1>Панель администратора</h1>
+          <p>Вход только для владельца мастерской.</p>
           <input
             type="password"
-            placeholder="Пароль администратора"
+            placeholder="Пароль"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <button type="submit" className="btn btn--primary btn--wide" style={{ marginTop: 12 }}>
-            Войти
-          </button>
-          <p className="form-note">
-            Пароль по умолчанию — admin123. Смените его через переменную окружения
-            ADMIN_PASSWORD.
-          </p>
+          <button type="submit" className="btn btn--primary btn--wide">Войти</button>
+          {loginError && <p className="form-error">{loginError}</p>}
         </form>
       </div>
     );
   }
 
   return (
-    <div className="container admin">
+    <div className="container section admin">
       <div className="admin-toolbar">
-        <h1 style={{ fontSize: 26 }}>Панель управления</h1>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button
-            className={`btn btn--small ${tab === "products" ? "btn--primary" : "btn--ghost"}`}
-            onClick={() => setTab("products")}
-          >
-            Товары ({products.length})
+        <h1>Панель администратора</h1>
+        <div className="admin-actions">
+          <button className={`btn btn--small ${tab === "products" ? "btn--primary" : "btn--ghost"}`} onClick={() => setTab("products")}>
+            Товары
           </button>
-          <button
-            className={`btn btn--small ${tab === "orders" ? "btn--primary" : "btn--ghost"}`}
-            onClick={() => setTab("orders")}
-          >
-            Заказы ({orders.length})
+          <button className={`btn btn--small ${tab === "ai" ? "btn--primary" : "btn--ghost"}`} onClick={() => setTab("ai")}>
+            Настройки ИИ
           </button>
           <button className="btn btn--ghost btn--small" onClick={logout}>Выйти</button>
         </div>
@@ -148,110 +233,189 @@ export default function AdminPage() {
 
       {tab === "products" && (
         <>
-          <div className="admin-actions">
-            <button className="btn btn--primary btn--small" onClick={addProduct}>+ Добавить товар</button>
-            <button className="btn btn--outline btn--small" onClick={saveProducts}>Сохранить изменения</button>
-            {saved && <span style={{ color: "var(--success)", alignSelf: "center" }}>✓ Сохранено</span>}
+          <div className="admin-toolbar">
+            <p>
+              Всего товаров: <b>{products.length}</b>
+              {saved && <span className="form-success"> ✓ Сохранено</span>}
+            </p>
+            <div className="admin-actions">
+              <button className="btn btn--outline btn--small" onClick={addProduct}>+ Добавить товар</button>
+              <button className="btn btn--primary btn--small" onClick={() => saveProducts(products)} disabled={saving}>
+                {saving ? "Сохранение…" : "Сохранить всё"}
+              </button>
+            </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Название</th>
-                  <th>Категория</th>
-                  <th>Бренд</th>
-                  <th>Артикул</th>
-                  <th>Цена, ₽</th>
-                  <th>Наличие</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.id}</td>
+
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Товар</th>
+                <th>Категория</th>
+                <th>Цена, ₽</th>
+                <th>В наличии</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <Fragment key={p.id}>
+                  <tr>
                     <td>
-                      <input
-                        style={{ minWidth: 260 }}
-                        value={p.name}
-                        onChange={(e) => updateProduct(p.id, "name", e.target.value)}
-                      />
+                      <button className="admin-name-btn" onClick={() => setExpanded(expanded === p.id ? null : p.id)}>
+                        {expanded === p.id ? "▾" : "▸"} {p.name || "(без названия)"}
+                      </button>
+                    </td>
+                    <td>{categoryById(p.category)?.name || p.category}</td>
+                    <td>{p.price ?? "—"}</td>
+                    <td>
+                      <input type="checkbox" checked={Boolean(p.inStock)} onChange={(e) => updateProduct(p.id, "inStock", e.target.checked)} />
                     </td>
                     <td>
-                      <input
-                        style={{ width: 120 }}
-                        value={p.category}
-                        onChange={(e) => updateProduct(p.id, "category", e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        style={{ width: 110 }}
-                        value={p.brand}
-                        onChange={(e) => updateProduct(p.id, "brand", e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        style={{ width: 130 }}
-                        value={p.article}
-                        onChange={(e) => updateProduct(p.id, "article", e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        style={{ width: 100 }}
-                        value={p.price}
-                        onChange={(e) => updateProduct(p.id, "price", e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={!!p.inStock}
-                        onChange={(e) => updateProduct(p.id, "inStock", e.target.checked)}
-                      />
+                      <button className="btn btn--danger btn--small" onClick={() => deleteProduct(p.id)}>Удалить</button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  {expanded === p.id && (
+                    <tr>
+                      <td colSpan={5}>
+                        <div className="admin-editor glass">
+                          <h3>Редактирование: {p.name || "новый товар"}</h3>
+                          <div className="form-grid">
+                            <label>
+                              Название
+                              <input type="text" value={p.name || ""} onChange={(e) => updateProduct(p.id, "name", e.target.value)} />
+                            </label>
+                            <label>
+                              Категория
+                              <select value={p.category} onChange={(e) => changeCategory(p.id, e.target.value)}>
+                                {CATEGORIES.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label>
+                              Цена, ₽ (пусто = «Цену уточняйте»)
+                              <input
+                                type="number"
+                                min="0"
+                                value={p.price ?? ""}
+                                onChange={(e) => updateProduct(p.id, "price", e.target.value === "" ? null : Number(e.target.value))}
+                              />
+                            </label>
+                            <label>
+                              Иконка-заглушка (эмодзи)
+                              <input type="text" value={p.icon || ""} onChange={(e) => updateProduct(p.id, "icon", e.target.value)} />
+                            </label>
+                          </div>
+
+                          <label>
+                            Описание
+                            <textarea rows={3} value={p.description || ""} onChange={(e) => updateProduct(p.id, "description", e.target.value)} />
+                          </label>
+
+                          <label className="stock-toggle">
+                            <input type="checkbox" checked={Boolean(p.inStock)} onChange={(e) => updateProduct(p.id, "inStock", e.target.checked)} />
+                            Есть в наличии
+                          </label>
+
+                          <h4>Фотографии</h4>
+                          <div className="photo-list">
+                            {(p.photos || []).map((src, i) => (
+                              <div key={src + i} className="photo-row">
+                                <img src={src} alt="" />
+                                <button className="btn btn--danger btn--small" onClick={() => removePhoto(p.id, i)}>✕</button>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="photo-row">
+                            <input type="file" accept="image/*" onChange={(e) => uploadPhoto(p.id, e.target.files[0])} />
+                            <button className="btn btn--ghost btn--small" onClick={() => addPhotoUrl(p.id)}>Добавить по ссылке</button>
+                          </div>
+
+                          <h4>Характеристики категории «{categoryById(p.category)?.name}»</h4>
+                          {Object.entries(p.specs || {}).map(([key, value]) => (
+                            <div key={key} className="spec-row">
+                              <input
+                                type="text"
+                                value={key}
+                                onChange={(e) => {
+                                  const oldKey = key;
+                                  const newKey = e.target.value;
+                                  const specs = { ...(p.specs || {}) };
+                                  const keys = Object.keys(specs);
+                                  const rebuilt = {};
+                                  keys.forEach((k) => {
+                                    rebuilt[k === oldKey ? newKey : k] = specs[k];
+                                  });
+                                  updateProduct(p.id, "specs", rebuilt);
+                                }}
+                              />
+                              <input type="text" value={value} onChange={(e) => updateSpec(p.id, key, e.target.value)} />
+                              <button className="btn btn--danger btn--small" onClick={() => removeSpec(p.id, key)}>✕</button>
+                            </div>
+                          ))}
+                          <button className="btn btn--ghost btn--small" onClick={() => addSpec(p.id)}>+ Добавить характеристику</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
 
-      {tab === "orders" && (
-        <div>
-          {!orders.length && <p className="catalog-empty">Заказов пока нет</p>}
-          {orders.map((o) => (
-            <div className="order-row" key={o.id}>
-              <div className="order-row__head">
-                <strong>Заказ №{o.id}</strong>
-                <span>{new Date(o.createdAt).toLocaleString("ru-RU")}</span>
-                <strong>{o.total?.toLocaleString("ru-RU")} ₽</strong>
-              </div>
-              <p style={{ marginBottom: 6 }}>
-                {o.customer?.name} · {o.customer?.phone}
-                {o.customer?.city && ` · ${o.customer.city}`}
-                {o.customer?.comment && ` · ${o.customer.comment}`}
-              </p>
-              <p className="order-row__items">
-                {o.items?.map((i) => `${i.name} × ${i.qty}`).join("; ")}
-              </p>
-              <div style={{ marginTop: 10 }}>
-                <select
-                  className="status-select"
-                  value={o.status}
-                  onChange={(e) => changeStatus(o.id, e.target.value)}
-                >
-                  {Object.entries(STATUS_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>{label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          ))}
+      {tab === "ai" && (
+        <div className="admin-editor glass">
+          <h3>Настройки нейросети (подбор автоламп)</h3>
+          <p>
+            Подойдёт любой OpenAI-совместимый API. Пример baseUrl: <code>https://api.openai.com/v1</code>.
+            Пока настройки не заполнены, вкладка «Подбор ламп» на сайте покажет сообщение о настройке.
+          </p>
+          <div className="form-grid">
+            <label>
+              Base URL
+              <input
+                type="text"
+                placeholder="https://api.openai.com/v1"
+                value={aiSettings.baseUrl || ""}
+                onChange={(e) => setAiSettings({ ...aiSettings, baseUrl: e.target.value })}
+              />
+            </label>
+            <label>
+              Модель
+              <input
+                type="text"
+                placeholder="gpt-4o-mini"
+                value={aiSettings.model || ""}
+                onChange={(e) => setAiSettings({ ...aiSettings, model: e.target.value })}
+              />
+            </label>
+            <label>
+              API-ключ {aiSettings.apiKeySet ? `(сохранён: ${aiSettings.apiKeyPreview})` : "(не задан)"}
+              <input
+                type="password"
+                placeholder={aiSettings.apiKeySet ? "Введите новый ключ, чтобы заменить" : "sk-…"}
+                value={aiSettings.apiKey || ""}
+                onChange={(e) => setAiSettings({ ...aiSettings, apiKey: e.target.value })}
+              />
+            </label>
+          </div>
+          <label>
+            Системный промпт
+            <textarea
+              rows={8}
+              value={aiSettings.systemPrompt || ""}
+              onChange={(e) => setAiSettings({ ...aiSettings, systemPrompt: e.target.value })}
+            />
+          </label>
+          <div className="admin-actions">
+            <button className="btn btn--primary" onClick={saveAi} disabled={aiSaving}>
+              {aiSaving ? "Сохранение…" : "Сохранить настройки"}
+            </button>
+            {aiSaved && <span className="form-success">✓ Настройки сохранены</span>}
+            {aiError && <span className="form-error">{aiError}</span>}
+          </div>
         </div>
       )}
     </div>

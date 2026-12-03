@@ -8,33 +8,36 @@ export default function Footer() {
           <div>
             <div className="logo" style={{ marginBottom: 12 }}>
               <span className="logo__icon">💡</span>
-              <span>АвтоСвет<em>Про</em></span>
+              <span>СТО <em>Автосвет</em></span>
             </div>
-            <p>Магазин автосвета: фары, фонари, LED- и ксеноновые лампы. Работаем с 2015 года.</p>
+            <p>
+              Ремонт автоэлектрики и автосвета в Таре. Мастер и владелец — один человек,
+              поэтому за качество отвечает лично.
+            </p>
           </div>
           <div>
-            <h4>Каталог</h4>
-            <Link href="/catalog?category=headlights">Передние фары</Link>
-            <Link href="/catalog?category=taillights">Задние фонари</Link>
-            <Link href="/catalog?category=fog">Противотуманные</Link>
-            <Link href="/catalog?category=lamps">LED и ксенон</Link>
+            <h4>Услуги</h4>
+            <Link href="/services">Ремонт автоэлектрики</Link>
+            <Link href="/services">Свет и оптика</Link>
+            <Link href="/services">Установка оборудования</Link>
+            <Link href="/lamp-picker">Подбор автоламп</Link>
           </div>
           <div>
             <h4>Покупателям</h4>
-            <Link href="/delivery">Доставка и оплата</Link>
+            <Link href="/catalog">Каталог товаров</Link>
             <Link href="/contacts">Контакты</Link>
             <Link href="/admin">Панель управления</Link>
           </div>
           <div>
             <h4>Связь</h4>
-            <a href="tel:+78001234567">8 (800) 123-45-67</a>
-            <a href="mailto:info@avtosvetpro.ru">info@avtosvetpro.ru</a>
-            <p>г. Москва, ул. Автозаводская, д. 23к8</p>
+            <a href="tel:+79000000000">+7 (900) 000-00-00</a>
+            <a href="mailto:sto-autosvet@yandex.ru">sto-autosvet@yandex.ru</a>
+            <p>г. Тара, Омская область</p>
           </div>
         </div>
         <div className="footer__bottom">
-          <span>© {new Date().getFullYear()} АвтоСвет Про — магазин автосвета</span>
-          <span>Работаем для вашей безопасности на дороге</span>
+          <span>© {new Date().getFullYear()} СТО «Автосвет» — автоэлектрика и автосвет, г. Тара</span>
+          <span>Свет, которому доверяют</span>
         </div>
       </div>
     </footer>

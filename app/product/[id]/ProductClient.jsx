@@ -1,81 +1,91 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { useCart } from "@/components/CartContext";
-import { formatPrice, CATEGORIES } from "@/lib/catalog";
+import Link from "next/link";
+import { categoryById, formatPrice } from "@/lib/catalog";
 
 export default function ProductClient({ product }) {
-  const { add } = useCart();
-  const [added, setAdded] = useState(false);
-  const category = CATEGORIES.find((c) => c.id === product.category);
-
-  const handleAdd = () => {
-    add(product.id);
-    setAdded(true);
-    setTimeout(() => setAdded(false), 2500);
-  };
+  const photos = product.photos && product.photos.length ? product.photos : [];
+  const [active, setActive] = useState(0);
+  const category = categoryById(product.category);
+  const specs = product.specs && Object.keys(product.specs).length ? product.specs : null;
 
   return (
-    <div className="container">
-      <nav className="breadcrumbs">
+    <div className="container section product-page">
+      <p className="breadcrumbs">
         <Link href="/">Главная</Link> / <Link href="/catalog">Каталог</Link> /{" "}
-        <Link href={`/catalog?category=${product.category}`}>{category?.name}</Link> /{" "}
         <span>{product.name}</span>
-      </nav>
+      </p>
 
-      <div className="product-page">
-        <div className="product-page__img">
-          {product.badge && (
-            <span className={`product-page__badge product-page__badge--${product.badge}`}>
-              {product.badge === "sale" ? "Скидка" : product.badge === "new" ? "Новинка" : "Хит"}
-            </span>
+      <div className="about-grid">
+        <div className="gallery glass">
+          {photos.length ? (
+            <>
+              <div className="gallery__main">
+                <img src={photos[active]} alt={product.name} />
+              </div>
+              {photos.length > 1 && (
+                <div className="gallery__thumbs">
+                  {photos.map((src, i) => (
+                    <button
+                      key={src + i}
+                      className={`gallery__thumb ${i === active ? "is-active" : ""}`}
+                      onClick={() => setActive(i)}
+                      aria-label={`Фото ${i + 1}`}
+                    >
+                      <img src={src} alt={`${product.name} — фото ${i + 1}`} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="gallery__main">{product.icon || "📦"}</div>
           )}
-          {product.icon}
         </div>
 
-        <div>
-          <h1>{product.name}</h1>
-          <p className="product-page__meta">
-            Бренд: <b>{product.brand}</b> · Артикул: <b>{product.article}</b>
+        <div className="info-card glass">
+          <span className="product-card__category">
+            {category ? `${category.icon} ${category.name}` : "Товар"}
+          </span>
+          <h1 className="text-glow">{product.name}</h1>
+          <p className={`product-card__stock ${product.inStock ? "" : "product-card__stock--no"}`}>
+            {product.inStock ? "● Есть в наличии на стеллаже мастерской" : "● Под заказ — привезём под вас"}
           </p>
           <p className="product-page__desc">{product.description}</p>
+          <p className="product-page__price">Цена: <b>{formatPrice(product.price)}</b></p>
 
-          <div className="product-page__cars">
-            {product.cars.map((car) => (
-              <span key={car} className="chip">🚗 {car}</span>
+          <div className="product-cta">
+            <a href="tel:+79000000000" className="btn btn--primary">📞 Позвонить, чтобы купить</a>
+            <Link href="/lamp-picker" className="btn btn--ghost">Не подходит? Подберём лампу</Link>
+          </div>
+          <p className="form-note">
+            Продажа при визите в мастерскую: г. Тара, Омская область. Доставка по городу — по договорённости.
+          </p>
+        </div>
+      </div>
+
+      {specs && (
+        <div className="section">
+          <h2>Характеристики</h2>
+          <div className="specs glass">
+            {Object.entries(specs).map(([key, value]) => (
+              <div key={key} className="specs__row">
+                <span>{key}</span>
+                <b>{value}</b>
+              </div>
             ))}
           </div>
+        </div>
+      )}
 
-          <div className="product-page__buy">
-            <span className="product-page__price">
-              {formatPrice(product.price)}
-              {product.oldPrice && <s>{formatPrice(product.oldPrice)}</s>}
-            </span>
-            <button
-              className="btn btn--primary"
-              onClick={handleAdd}
-              disabled={!product.inStock}
-            >
-              {product.inStock ? (added ? "✓ Добавлено" : "В корзину") : "Нет в наличии"}
-            </button>
-            {product.inStock ? (
-              <span style={{ color: "var(--success)", fontSize: 14 }}>● В наличии</span>
-            ) : (
-              <span style={{ color: "var(--muted)", fontSize: 14 }}>● Под заказ 14–20 дней</span>
-            )}
-          </div>
-
-          <table className="specs">
-            <tbody>
-              {Object.entries(product.specs).map(([key, value]) => (
-                <tr key={key}>
-                  <td>{key}</td>
-                  <td>{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="section">
+        <div className="info-card glass glow-hover">
+          <h3>Установим и подключим</h3>
+          <p>
+            Купили у нас — установим на месте. Работаем с автосветом, автоэлектрикой и дополнительным
+            оборудованием. Смотрите <Link href="/services">цены на услуги</Link>.
+          </p>
         </div>
       </div>
     </div>

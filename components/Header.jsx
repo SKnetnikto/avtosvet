@@ -3,31 +3,30 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useCart } from "./CartContext";
 
 const LINKS = [
   { href: "/", label: "Главная" },
+  { href: "/services", label: "Услуги и цены" },
   { href: "/catalog", label: "Каталог" },
-  { href: "/delivery", label: "Доставка" },
+  { href: "/lamp-picker", label: "🤖 Подбор ламп" },
   { href: "/contacts", label: "Контакты" }
 ];
 
 export default function Header() {
   const pathname = usePathname();
-  const { count, ready } = useCart();
   const [open, setOpen] = useState(false);
 
   return (
     <header className="header">
       <div className="container">
         <div className="header__top">
-          <span>🚚 Доставка по всей России от 1 дня</span>
-          <span>🕐 Пн–Сб: 9:00–20:00 · ✉️ info@avtosvetpro.ru</span>
+          <span>🔧 СТО «Автосвет» · г. Тара, Омская область</span>
+          <span>🕐 Пн–Сб: 9:00–19:00 · 📞 <a href="tel:+79000000000">+7 (900) 000-00-00</a></span>
         </div>
         <div className="header__main">
           <Link href="/" className="logo" onClick={() => setOpen(false)}>
-            <span className="logo__icon">💡</span>
-            <span>АвтоСвет<em>Про</em></span>
+            <span className="logo__icon logo__icon--lamp">💡</span>
+            <span>СТО <em>Автосвет</em></span>
           </Link>
 
           <nav className={`nav ${open ? "is-open" : ""}`} onClick={() => setOpen(false)}>
@@ -39,11 +38,8 @@ export default function Header() {
           </nav>
 
           <div className="header__actions">
-            <a href="tel:+78001234567" className="header__phone">8 (800) 123-45-67</a>
-            <Link href="/cart" className="cart-link" title="Корзина">
-              <span style={{ fontSize: 24 }}>🛒</span>
-              {ready && count > 0 && <span className="cart-link__badge">{count}</span>}
-            </Link>
+            <Link href="/lamp-picker" className="btn btn--outline btn--small">Подобрать лампу</Link>
+            <a href="tel:+79000000000" className="header__phone">+7 (900) 000-00-00</a>
             <button className="burger" onClick={() => setOpen(!open)} aria-label="Меню">
               <span /><span /><span />
             </button>
