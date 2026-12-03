@@ -19,8 +19,10 @@ const STEPS = [
   { title: "Проверка и гарантия", text: "Показываем результат, проверяем всё на месте. На работу — гарантия." }
 ];
 
-export default function HomePage() {
-  const products = getProducts().slice(0, 4);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const products = (await getProducts()).slice(0, 4);
 
   return (
     <>

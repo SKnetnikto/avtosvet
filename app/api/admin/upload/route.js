@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
+import { saveUpload } from "@/lib/store";
 
-const DATA_DIR = path.join(process.cwd(), "data", "uploads");
+export const dynamic = "force-dynamic";
+
 const TYPES = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
@@ -29,15 +29,13 @@ export async function POST(request) {
       return NextResponse.json({ error: "Поддерживаются PNG, JPEG, WebP и GIF" }, { status: 400 });
     }
 
-    const ext = TYPES[match[1]] || ".jpg";
     const buffer = Buffer.from(match[3], "base64");
     if (buffer.length > MAX_SIZE) {
       return NextResponse.json({ error: "Файл больше 5 МБ" }, { status: 400 });
     }
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const file = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
-    fs.writeFileSync(path.join(DATA_DIR, file), buffer);
+    const file = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${TYPES[match[1]] || ".jpg"}`;
+    await saveUpload(file, data);
 
     return NextResponse.json({ url: `/api/uploads/${file}` });
   } catch {

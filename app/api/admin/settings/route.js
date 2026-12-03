@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSettings, saveSettings } from "@/lib/store";
 
+export const dynamic = "force-dynamic";
+
 function checkAuth(request) {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
   return token && token.length === 64;
@@ -10,7 +12,7 @@ export async function GET(request) {
   if (!checkAuth(request)) {
     return NextResponse.json({ error: "Требуется авторизация" }, { status: 401 });
   }
-  const settings = getSettings();
+  const settings = await getSettings();
   const ai = settings.ai || {};
   return NextResponse.json({
     ai: {
@@ -31,7 +33,7 @@ export async function PUT(request) {
   try {
     const body = await request.json();
     const incoming = body.ai || {};
-    const current = getSettings();
+    const current = await getSettings();
 
     const nextAi = {
       ...current.ai,
@@ -43,7 +45,7 @@ export async function PUT(request) {
       nextAi.apiKey = incoming.apiKey.trim();
     }
 
-    saveSettings({ ...current, ai: nextAi });
+    await saveSettings({ ...current, ai: nextAi });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Не удалось сохранить настройки" }, { status: 500 });

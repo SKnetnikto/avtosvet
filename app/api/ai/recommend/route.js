@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/store";
 
+export const dynamic = "force-dynamic";
+
 function parseJson(text) {
   try {
     return JSON.parse(text);
@@ -17,7 +19,7 @@ function parseJson(text) {
 }
 
 export async function POST(request) {
-  const settings = getSettings();
+  const settings = await getSettings();
   const ai = settings.ai || {};
 
   if (!ai.baseUrl || !ai.apiKey || !ai.model) {

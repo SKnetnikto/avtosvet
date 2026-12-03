@@ -6,7 +6,9 @@ export const metadata = {
   description: "Каталог товаров со стеллажа мастерской СТО «Автосвет»: автолампы, провода, реле, оптика, АКБ."
 };
 
-export default function CatalogPage() {
-  const products = getProducts();
+export const dynamic = "force-dynamic";
+
+export default async function CatalogPage() {
+  const products = await getProducts();
   return <CatalogClient products={products} />;
 }

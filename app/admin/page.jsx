@@ -139,18 +139,53 @@ export default function AdminPage() {
     setProducts(products.filter((p) => p.id !== id));
   };
 
+  const compressImage = (file) =>
+    new Promise((resolve, reject) => {
+      if (file.type === "image/gif") {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+        return;
+      }
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 1400;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Не удалось прочитать изображение"));
+      };
+      img.src = url;
+    });
+
   const uploadPhoto = async (id, file) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Файл больше 5 МБ");
+    if (file.size > 15 * 1024 * 1024) {
+      alert("Файл больше 15 МБ");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async () => {
+    let dataUrl;
+    try {
+      dataUrl = await compressImage(file);
+    } catch {
+      alert("Не удалось прочитать изображение");
+      return;
+    }
+    {
+
       const res = await fetch("/api/admin/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ data: reader.result })
+        body: JSON.stringify({ data: dataUrl })
       });
       if (res.ok) {
         const { url } = await res.json();
@@ -159,8 +194,7 @@ export default function AdminPage() {
         const data = await res.json().catch(() => ({}));
         alert(data.error || "Ошибка загрузки");
       }
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const addPhotoUrl = (id) => {
