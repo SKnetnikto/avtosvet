@@ -62,8 +62,10 @@ export async function POST(request) {
           { role: "system", content: ai.systemPrompt },
           { role: "user", content: userMessage }
         ],
-        temperature: 0.3
-      })
+        temperature: 0.3,
+        max_tokens: 500
+      }),
+      signal: AbortSignal.timeout(60000)
     });
 
     if (!res.ok) {
@@ -81,10 +83,11 @@ export async function POST(request) {
       return NextResponse.json(parsed);
     }
     return NextResponse.json({ raw: content || "Нейросеть не вернула ответ." });
-  } catch {
-    return NextResponse.json(
-      { error: "Не удалось связаться с нейросетью. Проверьте baseUrl и ключ API в админке." },
-      { status: 502 }
-    );
+  } catch (err) {
+    const message =
+      err?.name === "TimeoutError"
+        ? "Нейросеть не ответила за 60 секунд. Попробуйте ещё раз или выберите более быструю модель в настройках ИИ."
+        : "Не удалось связаться с нейросетью. Проверьте baseUrl и ключ API в админке.";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

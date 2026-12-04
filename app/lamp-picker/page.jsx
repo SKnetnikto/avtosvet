@@ -152,7 +152,7 @@ export default function LampPickerPage() {
           {loading && (
             <div className="picker__loading">
               <div className="spinner" />
-              <p>Анализируем базу автомобилей и подбираем лампу…</p>
+              <p>Подбираем лампу… Обычно это занимает 10–30 секунд, изредка до минуты.</p>
             </div>
           )}
 
