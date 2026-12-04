@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
-import { getProducts, saveProducts } from "@/lib/store";
+import { getProducts, saveProducts } from "@/lib/store"
+import { checkAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-
-function checkAuth(request) {
-  const token = request.headers.get("authorization")?.replace("Bearer ", "");
-  return token && token.length === 64;
-}
 
 export async function GET(request) {
   if (!checkAuth(request)) {

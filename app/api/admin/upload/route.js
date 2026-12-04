@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { saveUpload } from "@/lib/store";
+import { saveUpload } from "@/lib/store"
+import { checkAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,7 @@ const TYPES = {
 const MAX_SIZE = 5 * 1024 * 1024;
 
 export async function POST(request) {
-  const token = request.headers.get("authorization")?.replace("Bearer ", "");
-  if (!token || token.length !== 64) {
+  if (!checkAuth(request)) {
     return NextResponse.json({ error: "Требуется авторизация" }, { status: 401 });
   }
 
